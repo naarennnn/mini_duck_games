@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Duck Cartoon Jump</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+html, body {
+  width:100%; height:100%;
+  overflow:hidden;
+  background:#0f172a;
+  touch-action:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+
+canvas { display:block; touch-action:none; }
+
+#hud {
+  position:fixed;
+  top:env(safe-area-inset-top, 10px);
+  left:0; right:0;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:6px 14px;
+  pointer-events:none;
+  z-index:10;
+  font-family:'Segoe UI',sans-serif;
+  font-weight:700;
+  color:white;
+  text-shadow:0 2px 6px rgba(0,0,0,.7);
+  font-size:clamp(13px,3.5vw,20px);
+}
+#hud-left { display:flex; flex-direction:column; gap:2px; }
+#hud-right { text-align:right; }
+#level-badge {
+  display:inline-block;
+  background:rgba(250,204,21,.2);
+  border:1px solid rgba(250,204,21,.5);
+  border-radius:99px;
+  padding:1px 8px;
+  font-size:.7em;
+  color:#facc15;
+  margin-top:2px;
+}
+
+#statusPopup {
+  position:fixed; top:46%; left:50%;
+  transform:translate(-50%,-50%);
+  font-family:'Segoe UI',sans-serif;
+  font-size:clamp(.95rem,4vw,1.4rem);
+  font-weight:800; color:white;
+  text-shadow:0 2px 12px rgba(0,0,0,.8);
+  pointer-events:none; z-index:15; opacity:0;
+  transition:opacity .3s;
+}
+#statusPopup.show { opacity:1; }
+
+#speedNotif {
+  position:fixed; top:28%; left:50%;
+  transform:translateX(-50%);
+  font-family:'Segoe UI',sans-serif;
+  font-size:clamp(1.1rem,4.5vw,1.8rem);
+  font-weight:900; color:#f87171;
+  text-shadow:0 0 20px rgba(248,113,113,.8);
+  pointer-events:none; z-index:15; opacity:0;
+  transition:opacity .4s; text-align:center;
+}
+#speedNotif.show { opacity:1; }
+
+#jumpBtn {
+  position:fixed;
+  bottom:env(safe-area-inset-bottom, 20px);
+  left:50%; transform:translateX(-50%);
+  width:clamp(76px,20vw,120px);
+  height:clamp(76px,20vw,120px);
+  border-radius:50%;
+  background:radial-gradient(circle at 38% 32%, #facc15, #d97706);
+  border:4px solid rgba(255,255,255,.28);
+  box-shadow:0 6px 22px rgba(250,204,21,.45),0 2px 8px rgba(0,0,0,.4);
+  display:none;
+  align-items:center; justify-content:center;
+  cursor:pointer; z-index:20;
+  transition:transform .08s, box-shadow .08s;
+  -webkit-tap-highlight-color:transparent;
+}
+#jumpBtn:active { transform:translateX(-50%) scale(.88); box-shadow:0 2px 8px rgba(250,204,21,.3); }
+#jumpBtn span { font-size:clamp(26px,7vw,44px); pointer-events:none; }
+#jumpBtn::after {
+  content:'LOMPAT'; position:absolute; bottom:-20px; left:50%; transform:translateX(-50%);
+  font-size:9px; color:rgba(255,255,255,.45);
+  font-family:'Segoe UI',sans-serif; letter-spacing:1px; white-space:nowrap;
+}
+
+#endScreen {
+  position:fixed; inset:0; display:none;
+  justify-content:center; align-items:center;
+  flex-direction:column;
+  background:rgba(0,0,0,.82); backdrop-filter:blur(8px);
+  color:white; font-family:'Segoe UI',sans-serif;
+  z-index:30; padding:24px; text-align:center;
+}
+#endScreen h1 { font-size:clamp(1.5rem,6vw,2.4rem); margin-bottom:8px; }
+#endScreen p { font-size:clamp(.85rem,3vw,1.1rem); color:rgba(255,255,255,.8); max-width:320px; line-height:1.6; margin-bottom:5px; }
+#personalMsg {
+  margin-top:8px; padding:10px 16px;
+  border:1px dashed rgba(255,255,255,.18);
+  border-radius:12px; font-style:italic;
+  color:rgba(255,255,255,.55)!important;
+  font-size:.82rem!important; margin-bottom:20px!important;
+}
+#scoreDisplay { font-size:clamp(1rem,3.5vw,1.3rem); color:#facc15; margin-bottom:18px; }
+
+button {
+  padding:13px 34px; border:none; border-radius:99px; cursor:pointer;
+  font-size:clamp(.9rem,3vw,1.1rem); font-weight:700;
+  font-family:'Segoe UI',sans-serif;
+  background:linear-gradient(135deg,#facc15,#d97706);
+  color:#1a1a1a; box-shadow:0 4px 16px rgba(250,204,21,.35);
+  transition:transform .1s; -webkit-tap-highlight-color:transparent;
+}
+button:active { transform:scale(.95); }
+
+.touch-device #jumpBtn { display:flex; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hud-left">
+    <span>🦆 Skor: <span id="scoreEl">0</span></span>
+    <span id="level-badge">Level 1</span>
+  </div>
+  <div id="hud-right">
+    <div>🏆 <span id="bestEl">0</span></div>
+    <div style="font-size:.72em;color:rgba(255,255,255,.55);margin-top:2px" id="effectEl"></div>
+  </div>
+</div>
+
+<div id="statusPopup"></div>
+<div id="speedNotif"></div>
+<div id="jumpBtn"><span>🦆</span></div>
+
+<div id="endScreen">
+  <h1 id="endTitle"></h1>
+  <p id="endMsg"></p>
+  <p id="personalMsg"></p>
+  <p id="scoreDisplay"></p>
+  <button onclick="restartGame()">Main Lagi! 🌧️</button>
+</div>
+
+<script>
+// ── TOUCH DETECT ─────────────────────────────────────────────
+const isTouchDevice = ('ontouchstart' in window)||navigator.maxTouchPoints>0;
+if(isTouchDevice) document.body.classList.add('touch-device');
+
+// ── CANVAS ───────────────────────────────────────────────────
+const canvas = document.getElementById('game');
+const ctx    = canvas.getContext('2d');
+const DW=900, DH=500;
+
+function resizeCanvas(){
+  const vw=window.innerWidth, vh=window.innerHeight;
+  const s=Math.min(vw/DW, vh/DH);
+  canvas.width=DW; canvas.height=DH;
+  canvas.style.width =Math.round(DW*s)+'px';
+  canvas.style.height=Math.round(DH*s)+'px';
+  canvas.style.position='fixed';
+  canvas.style.left=Math.round((vw-DW*s)/2)+'px';
+  canvas.style.top =Math.round((vh-DH*s)/2)+'px';
+}
+resizeCanvas();
+window.addEventListener('resize',resizeCanvas);
+window.addEventListener('orientationchange',()=>setTimeout(resizeCanvas,150));
+
+// ── CONSTANTS ────────────────────────────────────────────────
+const GROUND=380;
+
+// ── STATE ────────────────────────────────────────────────────
+let score=0;
+let bestScore=parseInt(localStorage.getItem('dck_best')||'0');
+let gameOver=false, frame=0, rafId;
+let currentLevel=1;
+let spawnTimer=0, itemTimer=0;
+let slowActive=false, slowTimer=0;
+
+document.getElementById('bestEl').textContent=bestScore;
+
+// ── DUCK ─────────────────────────────────────────────────────
+const duck={
+  x:120, y:GROUND, vy:0,
+  gravity:0.58, jumpForce:-13.5,
+  grounded:true, squash:1
+};
+
+// ── ENTITIES ─────────────────────────────────────────────────
+let enemies=[], items=[], particles=[];
+
+// ── SPEED / SPAWN HELPERS ────────────────────────────────────
+function getLevel(){ return Math.floor(score/1000)+1; }
+function getEnemySpeed(){ return 5.5+(currentLevel-1)*1.4+Math.random()*1.2; }
+function getSpawnInterval(){ return Math.max(65,125-(currentLevel-1)*9); }
+
+// ── SPAWN ENEMY ──────────────────────────────────────────────
+function spawnEnemy(){
+  const isDolphin = currentLevel>=2 && Math.random()<Math.min(0.18+currentLevel*0.05,0.55);
+  const spd=getEnemySpeed();
+  if(isDolphin){
+    const flyY=110+Math.random()*170;
+    enemies.push({type:'dolphin',x:DW+40,y:flyY,flyY,speed:spd+1.2,phase:Math.random()*Math.PI*2});
+  } else {
+    enemies.push({type:'shark',x:DW+40,y:390,speed:spd,phase:Math.random()*Math.PI*2});
+  }
+}
+
+// ── SPAWN ITEM ───────────────────────────────────────────────
+function spawnItem(){
+  const type=Math.random()<0.5?'umbrella':'bread';
+  const iy=type==='umbrella'?180+Math.random()*110:GROUND-45;
+  items.push({type,x:DW+20,y:iy,phase:Math.random()*Math.PI*2});
+}
+
+// ── INPUT ────────────────────────────────────────────────────
+function doJump(){
+  if(gameOver) return;
+  if(duck.grounded){
+    duck.vy=slowActive?duck.jumpForce*0.82:duck.jumpForce;
+    duck.grounded=false; duck.squash=0.68;
+    spawnParticles(duck.x,GROUND,'#a8d8ff',5);
+  }
+}
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();doJump();}
+});
+canvas.addEventListener('touchstart',e=>{e.preventDefault();doJump();},{passive:false});
+canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')doJump();});
+canvas.addEventListener('click',doJump);
+document.getElementById('jumpBtn').addEventListener('touchstart',e=>{e.preventDefault();doJump();},{passive:false});
+document.getElementById('jumpBtn').addEventListener('pointerdown',e=>{e.stopPropagation();doJump();});
+
+// ── PARTICLES ────────────────────────────────────────────────
+function spawnParticles(x,y,color,n){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, v=1.5+Math.random()*3;
+    particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,color,r:2+Math.random()*3,life:.45+Math.random()*.3,maxLife:.75,alpha:1});
+  }
+}
+
+// ── POPUPS ───────────────────────────────────────────────────
+let popupT, speedT;
+function showPopup(msg){
+  const el=document.getElementById('statusPopup');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(popupT); popupT=setTimeout(()=>el.classList.remove('show'),1500);
+}
+function showSpeedNotif(msg){
+  const el=document.getElementById('speedNotif');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(speedT); speedT=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+// ── DRAW: RAIN ───────────────────────────────────────────────
+function drawRain(){
+  ctx.save();
+  for(let i=0;i<42;i++){
+    const x=Math.random()*DW, y=Math.random()*DH;
+    ctx.strokeStyle='rgba(180,220,255,.2)'; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+2,y+13); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── DRAW: GROUND ─────────────────────────────────────────────
+function drawGround(){
+  const wg=ctx.createLinearGradient(0,GROUND+14,0,DH);
+  wg.addColorStop(0,'#1a4a6e'); wg.addColorStop(1,'#0d2d47');
+  ctx.fillStyle=wg; ctx.fillRect(0,GROUND+14,DW,DH-GROUND-14);
+  ctx.strokeStyle='rgba(100,200,255,.15)'; ctx.lineWidth=1.5;
+  for(let i=0;i<7;i++){
+    const x=((frame*2+i*130)%DW);
+    ctx.beginPath(); ctx.moveTo(x,GROUND+20); ctx.lineTo(x+55,GROUND+24); ctx.stroke();
+  }
+}
+
+// ── DRAW: DUCK ───────────────────────────────────────────────
+function drawDuck(){
+  if(duck.grounded&&duck.squash<1) duck.squash+=0.06;
+  const strY=duck.grounded?1:1.22;
+  const wing=Math.sin(frame*.35)*10;
+  const leg =Math.sin(frame*.28)*4;
+
+  ctx.save();
+  ctx.translate(duck.x,duck.y);
+  ctx.scale(duck.squash,strY);
+
+  if(slowActive){ctx.shadowColor='#fb923c';ctx.shadowBlur=14;}
+
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,.18)';
+  ctx.beginPath(); ctx.ellipse(0,24,28,6,0,0,Math.PI*2); ctx.fill();
+
+  // body
+  ctx.fillStyle=slowActive?'#fb923c':'#facc15';
+  ctx.beginPath(); ctx.ellipse(0,0,28,22,0,0,Math.PI*2); ctx.fill();
+
+  // head
+  ctx.beginPath(); ctx.arc(22,-16,16,0,Math.PI*2); ctx.fill();
+
+  // beak
+  ctx.fillStyle='#f97316';
+  ctx.beginPath(); ctx.moveTo(36,-16); ctx.lineTo(52,-11); ctx.lineTo(36,-6);
+  ctx.closePath(); ctx.fill();
+
+  // eye
+  ctx.fillStyle='#1e293b'; ctx.beginPath(); ctx.arc(27,-20,3,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white';   ctx.beginPath(); ctx.arc(28,-21,1,0,Math.PI*2); ctx.fill();
+
+  // wing
+  ctx.fillStyle=slowActive?'#ea7b00':'#eab308';
+  ctx.beginPath(); ctx.ellipse(-4,wing,17,9,0,0,Math.PI*2); ctx.fill();
+
+  // legs
+  ctx.strokeStyle='#f97316'; ctx.lineWidth=3; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-8,20); ctx.lineTo(-8,32+leg);
+  ctx.moveTo(6,20); ctx.lineTo(6,32-leg); ctx.stroke();
+  // feet
+  ctx.strokeStyle='#fb923c'; ctx.lineWidth=2;
+  [[-8,32+leg],[6,32-leg]].forEach(([fx,fy])=>{
+    ctx.beginPath(); ctx.moveTo(fx-8,fy); ctx.lineTo(fx+6,fy); ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+// ── DRAW: SHARK ──────────────────────────────────────────────
+function drawShark(e){
+  const bob=Math.sin(frame*.2+e.phase)*4;
+  ctx.save();
+  ctx.translate(e.x,e.y+bob);
+
+  const bg=ctx.createLinearGradient(-40,-22,40,22);
+  bg.addColorStop(0,'#7dd3fc'); bg.addColorStop(1,'#1d4ed8');
+  ctx.fillStyle=bg;
+  ctx.beginPath(); ctx.ellipse(0,0,42,22,0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle='rgba(220,240,255,.55)';
+  ctx.beginPath(); ctx.ellipse(2,8,25,12,0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle='#3b82f6';
+  ctx.beginPath(); ctx.moveTo(-40,0); ctx.lineTo(-60,-22); ctx.lineTo(-60,22); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle='#2563eb';
+  ctx.beginPath(); ctx.moveTo(-6,-22); ctx.lineTo(13,-44); ctx.lineTo(24,-20); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle='#dc2626';
+  ctx.beginPath(); ctx.moveTo(26,-5); ctx.bezierCurveTo(40,0,40,12,26,10); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle='white';
+  for(let i=0;i<4;i++){
+    ctx.beginPath();
+    ctx.moveTo(26+i*3.8,-3); ctx.lineTo(29+i*3.8,5); ctx.lineTo(32+i*3.8,-3);
+    ctx.closePath(); ctx.fill();
+  }
+
+  ctx.fillStyle='#fef08a'; ctx.beginPath(); ctx.arc(19,-8,5.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#111';    ctx.beginPath(); ctx.arc(20,-8,2.8,0,Math.PI*2); ctx.fill();
+
+  ctx.restore();
+}
+
+// ── DRAW: DOLPHIN (terbang) ──────────────────────────────────
+function drawDolphin(e){
+  const wave=Math.sin(frame*.18+e.phase)*15;
+  const ry=e.flyY+wave;
+  const tilt=Math.cos(frame*.18+e.phase)*.18;
+
+  ctx.save();
+  ctx.translate(e.x,ry);
+  ctx.rotate(tilt);
+  ctx.shadowColor='rgba(100,230,255,.5)'; ctx.shadowBlur=14;
+
+  // body
+  const dg=ctx.createLinearGradient(-36,-16,36,16);
+  dg.addColorStop(0,'#67e8f9'); dg.addColorStop(1,'#06b6d4');
+  ctx.fillStyle=dg;
+  ctx.beginPath(); ctx.ellipse(0,0,38,16,0,0,Math.PI*2); ctx.fill();
+
+  // belly
+  ctx.fillStyle='rgba(255,255,255,.5)';
+  ctx.beginPath(); ctx.ellipse(2,7,22,9,0,0,Math.PI*2); ctx.fill();
+
+  // tail
+  ctx.fillStyle='#0891b2';
+  ctx.beginPath();
+  ctx.moveTo(-38,0); ctx.lineTo(-56,-15); ctx.lineTo(-52,0); ctx.lineTo(-56,15); ctx.closePath(); ctx.fill();
+
+  // dorsal fin
+  ctx.fillStyle='#0e7490';
+  ctx.beginPath(); ctx.moveTo(-2,-16); ctx.lineTo(9,-34); ctx.lineTo(19,-14); ctx.closePath(); ctx.fill();
+
+  // snout
+  ctx.fillStyle='#22d3ee';
+  ctx.beginPath(); ctx.ellipse(34,0,11,8,0,0,Math.PI*2); ctx.fill();
+
+  // eye
+  ctx.fillStyle='#1e293b'; ctx.beginPath(); ctx.arc(23,-5,3.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white';   ctx.beginPath(); ctx.arc(24,-6,1.2,0,Math.PI*2); ctx.fill();
+
+  // senyum
+  ctx.strokeStyle='#1e293b'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.arc(31,3,6,.2,Math.PI-.2); ctx.stroke();
+
+  // star trail
+  ctx.shadowBlur=0;
+  for(let i=1;i<=4;i++){
+    ctx.fillStyle=`rgba(103,232,249,${.38-i*.08})`;
+    ctx.beginPath();
+    ctx.arc(-38-i*10,Math.sin(frame*.18+e.phase-i*.3)*15,3-i*.5,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ── DRAW: UMBRELLA ───────────────────────────────────────────
+function drawUmbrella(it){
+  const bob=Math.sin(frame*.06+it.phase)*4;
+  ctx.save();
+  ctx.translate(it.x,it.y+bob);
+  ctx.shadowColor='rgba(250,204,21,.6)'; ctx.shadowBlur=14;
+
+  // canopy
+  ctx.fillStyle='#facc15';
+  ctx.beginPath(); ctx.arc(0,-2,20,Math.PI,0); ctx.closePath(); ctx.fill();
+
+  // stripes
+  ctx.strokeStyle='#d97706'; ctx.lineWidth=2.5;
+  for(let a=0;a<4;a++){
+    const ang=Math.PI/4*a;
+    ctx.beginPath(); ctx.moveTo(0,-2); ctx.lineTo(Math.cos(Math.PI+ang)*20,-2+Math.sin(Math.PI+ang)*20); ctx.stroke();
+  }
+  ctx.strokeStyle='#92400e'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.arc(0,-2,20,Math.PI,0); ctx.stroke();
+
+  // handle
+  ctx.strokeStyle='#78350f'; ctx.lineWidth=3; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(0,18); ctx.lineTo(0,30); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-5,30,5,0,Math.PI); ctx.stroke();
+
+  // label
+  ctx.shadowBlur=0;
+  ctx.fillStyle='white'; ctx.font='bold 12px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText('+10', 0,-28);
+
+  ctx.restore();
+}
+
+// ── DRAW: BREAD ──────────────────────────────────────────────
+function drawBread(it){
+  const bob=Math.sin(frame*.07+it.phase)*3;
+  ctx.save();
+  ctx.translate(it.x,it.y+bob);
+  ctx.shadowColor='rgba(217,119,6,.5)'; ctx.shadowBlur=10;
+
+  const bg=ctx.createRadialGradient(0,-3,2,0,0,20);
+  bg.addColorStop(0,'#fbbf24'); bg.addColorStop(1,'#b45309');
+  ctx.fillStyle=bg;
+  ctx.beginPath(); ctx.ellipse(0,0,20,15,0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle='#fde68a';
+  ctx.beginPath(); ctx.ellipse(0,-5,15,11,0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle='#92400e';
+  [[-6,-8],[0,-12],[6,-8],[-3,-5],[3,-5]].forEach(([dx,dy])=>{
+    ctx.beginPath(); ctx.ellipse(dx,dy,1.5,1,0,0,Math.PI*2); ctx.fill();
+  });
+
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#f87171'; ctx.font='bold 10px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText('SLOW',0,-28);
+
+  ctx.restore();
+}
+
+// ── DRAW: PARTICLES ──────────────────────────────────────────
+function drawParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.18;
+    p.life-=0.016; p.alpha=Math.max(0,p.life/p.maxLife);
+    ctx.save(); ctx.globalAlpha=p.alpha; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+// ── COLLISION ────────────────────────────────────────────────
+function hits(ey, ew, eh){
+  return duck.x+18 > ey.x-ew*.5
+      && duck.x-18 < ey.x+ew*.5
+      && duck.y+16 > ey.y-eh*.5
+      && duck.y-20 < ey.y+eh*.5;
+}
+
+// ── UPDATE ───────────────────────────────────────────────────
+function update(){
+  if(gameOver) return;
+  frame++;
+
+  // score + level
+  score++;
+  const lv=getLevel();
+  if(lv>currentLevel){
+    currentLevel=lv;
+    showSpeedNotif(`⚡ LEVEL ${currentLevel}! Makin kenceng!`);
+    spawnParticles(DW/2,DH/2,'#facc15',22);
+    document.getElementById('level-badge').textContent=`Level ${currentLevel}`;
+  }
+  document.getElementById('scoreEl').textContent=score;
+
+  // slow timer
+  if(slowActive){
+    slowTimer-=1/60;
+    document.getElementById('effectEl').textContent=`🍞 Slow ${Math.ceil(slowTimer)}s`;
+    if(slowTimer<=0){ slowActive=false; document.getElementById('effectEl').textContent=''; }
+  }
+
+  // duck physics
+  const grav=slowActive?duck.gravity*1.12:duck.gravity;
+  duck.vy+=grav; duck.y+=duck.vy;
+  if(duck.y>=GROUND){ duck.y=GROUND; duck.vy=0; duck.grounded=true; duck.squash=0.84; }
+  else duck.grounded=false;
+
+  // world speed multiplier
+  const eMult=slowActive?1.55:1;
+
+  // spawn enemies
+  spawnTimer++;
+  if(spawnTimer>=getSpawnInterval()){ spawnTimer=0; spawnEnemy(); }
+
+  // spawn items
+  itemTimer++;
+  if(itemTimer>=300){ itemTimer=0; if(Math.random()<.72) spawnItem(); }
+
+  // update enemies
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];
+    e.x-=e.speed*eMult;
+    const ey = e.type==='dolphin' ? e.flyY+Math.sin(frame*.18+e.phase)*15 : e.y;
+    if(hits({x:e.x,y:ey},42,26)){ triggerGameOver(); return; }
+    if(e.x<-100) enemies.splice(i,1);
+  }
+
+  // update items
+  for(let i=items.length-1;i>=0;i--){
+    const it=items[i];
+    it.x-=(4.5+(currentLevel-1)*.7)*eMult;
+    if(hits(it,32,30)){
+      if(it.type==='umbrella'){
+        score+=10;
+        document.getElementById('scoreEl').textContent=score;
+        showPopup('☂️ +10 poin, yeay!');
+        spawnParticles(it.x,it.y,'#facc15',9);
+      } else {
+        slowActive=true; slowTimer=4;
+        showPopup('🍞 Aduh... bebek melambat! 😩');
+        spawnParticles(it.x,it.y,'#fb923c',9);
+      }
+      items.splice(i,1); continue;
+    }
+    if(it.x<-60) items.splice(i,1);
+  }
+}
+
+// ── GAME LOOP ─────────────────────────────────────────────────
+function gameLoop(){
+  ctx.clearRect(0,0,DW,DH);
+
+  // sky
+  const sky=ctx.createLinearGradient(0,0,0,DH);
+  sky.addColorStop(0,'#0c1a2e'); sky.addColorStop(1,'#1e4a6e');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,DW,DH);
+
+  drawRain();
+  drawGround();
+  items.forEach(it=>it.type==='umbrella'?drawUmbrella(it):drawBread(it));
+  enemies.forEach(e=>e.type==='shark'?drawShark(e):drawDolphin(e));
+  drawDuck();
+  drawParticles();
+  update();
+
+  if(!gameOver) rafId=requestAnimationFrame(gameLoop);
+}
+
+// ── GAME OVER ────────────────────────────────────────────────
+function triggerGameOver(){
+  gameOver=true;
+  cancelAnimationFrame(rafId);
+  if(score>bestScore){ bestScore=score; localStorage.setItem('dck_best',bestScore); }
+
+  document.getElementById('endScreen').style.display='flex';
+
+  const tier = currentLevel>=5?'legend': score>2000?'epic': score>800?'great': score>300?'ok':'low';
+  const TITLES ={legend:'🏆 Bebek Legendaris!!',epic:'🔥 Epic banget sih!',great:'🦆 Keren nih!',ok:'Lumayan!',low:'Ketangkep deh 😅'};
+  const MSGS   ={
+    legend:'Hiu sama lumba-lumba udah nyerah, bebek masih santai doang. Gila.',
+    epic:  'Udah level tinggi banget — kamu serius bagus mainnya!',
+    great: 'Hiu sempet deket banget, tapi bebek masih sempet kabur bentar.',
+    ok:    'Udah lumayan nih! Sedikit lagi pasti bisa lebih jauh.',
+    low:   'Timing lompatnya kurang pas dikit. Gas lagi, bisa kok!'
+  };
+  const PERSONAL={
+    legend:'"Ini bukan cuma game. Ini karya seni." — Bebek, 2025 🎨',
+    epic:  '"Level segitu, bebek masih oke. Respek sih."',
+    great: '"Dari cara mainnya, keliatan tipe yang tenang tapi tetap jalan."',
+    ok:    '"Coba lagi, tadi udah mau bagus banget 👀"',
+    low:   '"Hiu seneng hari ini. Tapi bebek masih mau coba lagi kok."'
+  };
+
+  document.getElementById('endTitle').textContent    =TITLES[tier];
+  document.getElementById('endMsg').textContent      =MSGS[tier];
+  document.getElementById('personalMsg').textContent =PERSONAL[tier];
+  document.getElementById('scoreDisplay').textContent=
+    `Skor: ${score}  ${score>=bestScore&&score>0?'🏆 Rekor baru!!':'| Rekor: '+bestScore}  | Level ${currentLevel}`;
+}
+
+// ── RESTART ──────────────────────────────────────────────────
+function restartGame(){
+  score=0; frame=0; gameOver=false; currentLevel=1;
+  spawnTimer=0; itemTimer=0; slowActive=false; slowTimer=0;
+  enemies=[]; items=[]; particles=[];
+  duck.y=GROUND; duck.vy=0; duck.grounded=true; duck.squash=1;
+
+  document.getElementById('endScreen').style.display='none';
+  document.getElementById('scoreEl').textContent='0';
+  document.getElementById('effectEl').textContent='';
+  document.getElementById('level-badge').textContent='Level 1';
+  document.getElementById('bestEl').textContent=bestScore;
+
+  cancelAnimationFrame(rafId);
+  rafId=requestAnimationFrame(gameLoop);
+}
+
+// ── START ─────────────────────────────────────────────────────
+rafId=requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
